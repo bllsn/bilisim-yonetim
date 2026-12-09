@@ -3,6 +3,7 @@ import {
   Calendar,
   Clock,
   Download,
+  FileCode2,
   Moon,
   RotateCcw,
   Settings,
@@ -42,23 +43,31 @@ import {
 const STORAGE_KEY = 'bilisim_tahta_state_v1';
 const THEME_KEY = 'bilisim_tahta_theme_v1';
 
+declare global {
+  interface Window {
+    __INITIAL_BILISIM_STATE__?: AppState;
+  }
+}
+
 function loadInitialState(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_APP_STATE;
-    const parsed = JSON.parse(raw) as Partial<AppState>;
-    if (!parsed.classes || !parsed.timetable || !parsed.curriculum || !parsed.periods) {
+    const source = raw
+      ? (JSON.parse(raw) as Partial<AppState>)
+      : window.__INITIAL_BILISIM_STATE__;
+    if (!source) return DEFAULT_APP_STATE;
+    if (!source.classes || !source.timetable || !source.curriculum || !source.periods) {
       return DEFAULT_APP_STATE;
     }
     return {
-      lab: { ...DEFAULT_APP_STATE.lab, ...parsed.lab },
-      periods: parsed.periods,
-      timetable: parsed.timetable,
-      classes: parsed.classes,
-      curriculum: parsed.curriculum,
+      lab: { ...DEFAULT_APP_STATE.lab, ...source.lab },
+      periods: source.periods,
+      timetable: source.timetable,
+      classes: source.classes,
+      curriculum: source.curriculum,
       currentWeekOverride:
-        typeof parsed.currentWeekOverride === 'number'
-          ? parsed.currentWeekOverride
+        typeof source.currentWeekOverride === 'number'
+          ? source.currentWeekOverride
           : null,
     };
   } catch {
@@ -302,6 +311,59 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadGithubPagesHtml = async () => {
+    try {
+      let htmlTemplate = '';
+      const res = await fetch('./github-pages-index.html', { cache: 'no-store' });
+      if (res.ok) {
+        const text = await res.text();
+        if (text.includes('id="root"')) {
+          htmlTemplate = text;
+        }
+      }
+      if (!htmlTemplate) {
+        const hasInlineModule = Array.from(
+          document.querySelectorAll('script[type="module"]')
+        ).some((el) => !el.hasAttribute('src'));
+
+        if (hasInlineModule) {
+          const docClone = document.documentElement.cloneNode(true) as HTMLElement;
+          const rootEl = docClone.querySelector('#root');
+          if (rootEl) rootEl.innerHTML = '';
+          docClone.querySelector('#bilisim-initial-state')?.remove();
+          htmlTemplate = `<!doctype html>\n${docClone.outerHTML}`;
+        }
+      }
+      if (!htmlTemplate) {
+        setImportFeedback(
+          'Tek dosya HTML şablonu henüz oluşturulmamış; lütfen üretim derlemesini çalıştırın.'
+        );
+        return;
+      }
+
+      const serializedState = JSON.stringify(state).replace(/<\/script>/gi, '<\\/script>');
+      const stateScript = `<script id="bilisim-initial-state">window.__INITIAL_BILISIM_STATE__=${serializedState};</script>`;
+      const cleaned = htmlTemplate.replace(
+        /<script id="bilisim-initial-state">[\s\S]*?<\/script>/gi,
+        ''
+      );
+      const finalHtml = cleaned.replace('</head>', () => `${stateScript}\n  </head>`);
+
+      const blob = new Blob([finalHtml], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'index.html';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setImportFeedback('GitHub Pages için tek dosya index.html indirildi.');
+    } catch {
+      setImportFeedback('index.html oluşturulurken bir hata oluştu.');
+    }
+  };
+
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -419,6 +481,15 @@ export default function App() {
                   <span>Koyu Tahta</span>
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadGithubPagesHtml}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-900/60 whitespace-nowrap"
+            >
+              <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>index.html İndir</span>
             </button>
 
             <button
@@ -633,6 +704,15 @@ export default function App() {
                   Ders programını, oturma planlarını ve müfredatı dosya olarak dışa aktarın veya yükleyin.
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleDownloadGithubPagesHtml}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-700"
+                  >
+                    <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>GitHub Pages index.html İndir</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={handleExportJson}
