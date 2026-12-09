@@ -1,0 +1,6 @@
+{
+  "name": "Bilişim Tahta",
+  "description": "Bilişim sınıfı etkileşimli tahta yönetim paneli: hafta içi EBA erişimi, ders programına göre oturma planı ve müfredata uygun konu yansıtma.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
